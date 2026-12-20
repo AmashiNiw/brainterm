@@ -4,13 +4,15 @@ permissions:
   contents: read
 jobs:
   check:
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - run: rustup component add rustfmt clippy
+      - uses: actions/checkout@v6
+      - run: rustup toolchain install 1.96.0 --profile minimal --component rustfmt,clippy
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked

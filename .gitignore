@@ -1,0 +1,6 @@
+/target/
+*.nii
+*.nii.gz
+*.ansi
+__pycache__/
+.DS_Store

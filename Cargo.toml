@@ -1,0 +1,18 @@
+[package]
+name = "brainterm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/AmashiNiw/brainterm"
+readme = "CRATE.md"
+description = "Inspect MRI surfaces and cutaways in a truecolor terminal"
+authors = ["Amashi Niwarthana"]
+keywords = ["neuroimaging", "nifti", "mri", "terminal"]
+categories = ["command-line-utilities", "science", "visualization"]
+include = ["src/**", "tests/**", "CRATE.md", "DATA.md", "LICENSE", "brain.bin", "atlas.gz", "Cargo.lock"]
+
+[dependencies]
+crossterm = "0.28"
+flate2 = "1"
+nifti = { version = "0.17", features = ["nalgebra_affine"] }
+nalgebra = "0.33"

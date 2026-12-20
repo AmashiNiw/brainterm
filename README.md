@@ -10,11 +10,14 @@ scan over SSH without forwarding a desktop.
 
 ## Try it
 
-From the source directory with a current stable Rust toolchain:
+With a current stable Rust toolchain:
 
 ```sh
-cargo run --release --locked
+cargo install brainterm --locked
+brainterm
 ```
+
+To install from a source checkout instead, use `cargo install --path . --locked`.
 
 Press **c** to stop at the midline. Tap **]** a few times to move the slice,
 then **←** to see where it meets the folded surface. Press **r** to start over.
@@ -23,10 +26,74 @@ The demo is built into the binary. Use a truecolor terminal and a monospace
 font. If the image looks coarse, reduce the font size to fit more cells.
 The viewer uses up to 192 columns and 98 rows.
 
+## Save a rotation
+
+```sh
+brainterm --export brain.gif
+brainterm --region hippocampus --export hippocampus.gif
+brainterm subject_T1w.nii.gz --threshold 100 --export subject.gif
+```
+
+Export runs without a terminal, Python or a screen recorder. It uses the same
+renderer as the viewer and writes a 456 × 432 GIF with a shared palette.
+One turn takes 6.72 seconds (96 frames). It loops continuously and won't
+overwrite an existing file. The cutaway tour above is a separate
+[scripted recording](DATA.md#record-the-tour).
+
+## Highlight a region
+
+```sh
+brainterm --list-regions
+brainterm --region hippocampus
+```
+
+Orange shows the selected structure through the translucent brain. Press **c**
+to remove the right half at the midline. The left hippocampus is still visible
+behind the cut face: this is a projection, not a contour on the slice.
+
+The [Mindboggle labels](DATA.md#region-labels) apply only to the bundled atlas.
+BrainTerm won't overlay them on a personal scan.
+
+## Optional atlases
+
+From the checkout, prepare only the maps you need. Downloads are checksum
+verified. Python is needed for this step, not for viewing.
+
+```sh
+python -m pip install numpy scipy nibabel
+python prepare_atlases.py aal schaefer400 yeo7 power264
+brainterm --atlas aal --region hippocampus
+brainterm --atlas schaefer400 --network Default --export default.gif
+brainterm --atlas yeo7 --list-regions
+brainterm --atlas power264 --radius 3
+```
+
+Omit the selection to see all parcels. Select by ID or name with `--region`.
+AAL names without the final `_L` or `_R` select both sides. Schaefer supports
+100 through 1000 parcels in increments of 100, using seven network assignments.
+Yeo supports 7 or 17 networks. Power nodes are spheres, not parcel boundaries;
+the radius defaults to 5 mm (1–12). Overlap goes to the closest center.
+
+Preset alignment is approximate. See [data sources and limitations](DATA.md).
+The default cache is `~/.cache/brainterm`; set `BRAINTERM_ATLASES` to override it
+for both the preparation script and the viewer.
+
+## Custom labels
+
+```sh
+brainterm scan.nii.gz --atlas mask.nii.gz --labels labels.tsv
+```
+
+Supply an already registered 3D integer label map on the scan's exact grid
+(same dimensions, units and affine). Zero is background; positive IDs run up
+to 65535. The optional TSV uses two columns (index, name), five (add RGB
+bytes), or six (add network). See [example](examples/subcortical.tsv).
+Unlisted IDs get generated names. Grid checks can't establish registration
+quality. Small labels can disappear when sampled onto the display grid.
+
 ## Open a scan
 
 ```sh
-cargo install --path . --locked
 brainterm subject_T1w.nii.gz
 ```
 
@@ -76,7 +143,7 @@ cargo fmt --check
 ```
 
 The [data and recording notes](DATA.md) explain how to rebuild the atlas
-and the GIF. Python is only needed to regenerate these files.
+and the GIF. Python is used for those scripts and optional atlas preparation, not native GIF export.
 
 ## License
 

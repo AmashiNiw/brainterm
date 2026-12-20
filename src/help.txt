@@ -1,0 +1,20 @@
+brainterm [SCAN.nii[.gz]] [OPTIONS]
+
+Without a scan, display the bundled ICBM 152 brain.
+
+  --atlas NAME|PATH  aal, schaefer100..1000 (steps of 100), yeo7, yeo17,
+                     power264, or a registered label NIfTI with a scan
+  --labels TSV       Label IDs, names and optional RGB colors for a custom map
+  --region NAME|ID   Highlight a region (by name for the bundled demo)
+  --network NAME     Filter an atlas by network
+  --radius MM        Power sphere radius (1..12; default 5)
+  --threshold N      Scan surface threshold (1..255; default 75)
+
+Output modes (choose one):
+  --export FILE.gif  Save a looping rotation without opening the terminal
+  --list-regions     Print available regions for the selected atlas
+  --capture          Write one ANSI rotation to stdout
+  --tour             Write the scripted ANSI cutaway tour to stdout
+
+Arrows rotate, +/- zoom, space toggles spin, c cycles cutaways,
+[ ] move the slice, r resets, q quits. Use -V for the version.

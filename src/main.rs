@@ -1,3 +1,6 @@
+mod atlas;
+mod export;
+mod region;
 mod volume;
 use crossterm::{
     cursor,
@@ -75,13 +78,17 @@ impl View {
     }
 }
 
-fn render(volume: &Volume, view: &View, width: usize, height: usize) -> String {
+fn raster(volume: &Volume, view: &View, width: usize, height: usize) -> Vec<[u8; 3]> {
     let (sin, cos) = view.yaw.sin_cos();
     let (tilt, level) = view.pitch.sin_cos();
     let scale = (width as f32 / 194.).min(height as f32 / 185.) * view.zoom;
     let mut pixels = vec![[16u8, 17, 21]; width * height];
     let mut depths = vec![f32::NEG_INFINITY; width * height];
-    let mut draw = |point: &[u8], color: [u8; 3]| {
+    let draw = |point: &[u8],
+                color: [u8; 3],
+                pixels: &mut [[u8; 3]],
+                depths: &mut [f32],
+                mut layer: Option<(&mut [u16], u16)>| {
         let lateral = point[0] as f32 - 98.;
         let anterior = point[1] as f32 - 118.;
         let superior = point[2] as f32 - 80.;
@@ -96,6 +103,9 @@ fn render(volume: &Volume, view: &View, width: usize, height: usize) -> String {
                 if depth >= depths[index] {
                     depths[index] = depth;
                     pixels[index] = color;
+                    if let Some((ids, id)) = &mut layer {
+                        ids[index] = *id;
+                    }
                 }
             }
         }
@@ -120,6 +130,9 @@ fn render(volume: &Volume, view: &View, width: usize, height: usize) -> String {
                 (34. + 207. * intensity) as u8,
                 (44. + 180. * intensity) as u8,
             ],
+            &mut pixels,
+            &mut depths,
+            None,
         );
     }
 
@@ -129,6 +142,9 @@ fn render(volume: &Volume, view: &View, width: usize, height: usize) -> String {
             draw(
                 &voxel,
                 [value.saturating_sub(10), value, value.saturating_add(12)],
+                &mut pixels,
+                &mut depths,
+                None,
             );
         }
     }
@@ -161,6 +177,79 @@ fn render(volume: &Volume, view: &View, width: usize, height: usize) -> String {
             }
         }
     }
+    if let Some(region) = &volume.region {
+        let mut overlay = vec![[0u8; 3]; pixels.len()];
+        let mut foreground = vec![f32::NEG_INFINITY; pixels.len()];
+        let mut ids = vec![0u16; pixels.len()];
+        for sample in &region.points {
+            let point = &sample.geometry;
+            if view
+                .axis
+                .is_some_and(|axis| point[axis] as i32 > CENTER[axis] + view.offset)
+            {
+                continue;
+            }
+            let [right, front, top] =
+                [point[3], point[4], point[5]].map(|value| (value as f32 - 128.) / 126.);
+            let light = (0.5 * (cos * right + sin * front) - 0.4 * (cos * front - sin * right)
+                + 0.76 * top)
+                .clamp(0., 1.);
+            let color = if let Some(rgb) = sample.color {
+                rgb.map(|value| (value as f32 * (0.87 + 0.23 * light)) as u8)
+            } else {
+                [
+                    (211. + 44. * light) as u8,
+                    (56. + 150. * light) as u8,
+                    (16. + 87. * light) as u8,
+                ]
+            };
+            draw(
+                point,
+                color,
+                &mut overlay,
+                &mut foreground,
+                Some((&mut ids, sample.id)),
+            );
+        }
+        for (index, pixel) in pixels.iter_mut().enumerate() {
+            if *pixel == [16, 17, 21] && !foreground[index].is_finite() {
+                continue;
+            }
+            let shade = pixel[1] as f32;
+            let context = [15. + 0.36 * shade, 18. + 0.41 * shade, 25. + 0.49 * shade];
+            let opacity = if !foreground[index].is_finite() {
+                0.
+            } else if depths[index] - foreground[index] < 1. {
+                1.
+            } else {
+                0.92 - 0.22 * ((depths[index] - foreground[index]) / 110.).min(1.)
+            };
+            let boundary = |other: usize| ids[other] != 0 && ids[other] != ids[index];
+            let edge = ids[index] != 0
+                && ((index % width != 0 && boundary(index - 1))
+                    || (index >= width && boundary(index - width)));
+            let contrast = if edge {
+                0.58
+            } else if region
+                .points
+                .first()
+                .is_some_and(|sample| sample.color.is_some())
+            {
+                0.68 + shade / 420.
+            } else {
+                1.
+            };
+            *pixel = std::array::from_fn(|channel| {
+                ((1. - opacity) * context[channel]
+                    + opacity * overlay[index][channel] as f32 * contrast) as u8
+            });
+        }
+    }
+    pixels
+}
+
+fn render(volume: &Volume, view: &View, width: usize, height: usize) -> String {
+    let pixels = raster(volume, view, width, height);
     let mut out = String::from("\x1b[H");
     for row in (0..height).step_by(2) {
         if row != 0 {
@@ -285,12 +374,14 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let mut threshold = None;
     let mut path = None;
+    let mut destination = None;
     let mut capture = false;
     let mut tour = false;
+    let mut options = atlas::Options::default();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
-                println!("brainterm [FILE.nii[.gz]] [--threshold 1..255] [--capture | --tour]\nArrows rotate, +/- zoom, space toggles spin, c cycles cutaways, [ ] move slice, r resets, q quits.");
+                println!("{}", include_str!("help.txt").trim_end());
                 return Ok(());
             }
             "--version" | "-V" => {
@@ -304,23 +395,62 @@ fn run() -> Result<(), Box<dyn Error>> {
                     return Err("Threshold must be 1..255".into());
                 }
             }
+            "--list-regions" => options.list = true,
+            "--region" => options.region = Some(args.next().ok_or("--region requires a name")?),
+            "--network" => options.network = Some(args.next().ok_or("--network requires a name")?),
+            "--atlas" => {
+                options.atlas = Some(args.next().ok_or("--atlas requires a name or path")?)
+            }
+            "--labels" => options.labels = Some(args.next().ok_or("--labels requires a TSV path")?),
+            "--radius" => {
+                options.radius = Some(
+                    args.next()
+                        .ok_or("--radius requires millimetres")?
+                        .parse()?,
+                )
+            }
+            "--export" => {
+                let file = args
+                    .next()
+                    .filter(|file| !file.is_empty() && !file.starts_with('-'))
+                    .ok_or("--export requires a GIF path")?;
+                if destination.replace(file).is_some() {
+                    return Err("Only one --export path is allowed".into());
+                }
+            }
             "--capture" => capture = true,
             "--tour" => tour = true,
             _ if !arg.starts_with('-') && path.is_none() => path = Some(arg),
             _ => return Err(format!("Unexpected argument: {arg}").into()),
         }
     }
-    if tour && capture {
-        return Err("Choose either --tour or --capture".into());
+    if [tour, capture, destination.is_some(), options.list]
+        .into_iter()
+        .filter(|enabled| *enabled)
+        .count()
+        > 1
+    {
+        return Err("Choose one of --tour, --capture, --list-regions or --export".into());
     }
     if threshold.is_some() && path.is_none() {
         return Err("--threshold requires a NIfTI path".into());
     }
-    let volume = if let Some(path) = path {
+    let selected = options.resolve(path.as_deref())?;
+    if options.list {
+        return Ok(());
+    }
+    let mut volume = if let Some(path) = path {
         Volume::load(path.as_ref(), threshold.unwrap_or(75))?
     } else {
         Volume::demo()?
     };
+    if let Some(selected) = selected {
+        volume.label = selected.name.clone();
+        volume.region = Some(selected);
+    }
+    if let Some(file) = destination {
+        return export::save(&volume, std::path::Path::new(&file));
+    }
     if capture || tour {
         let mut view = View::default();
         let mut output = io::stdout().lock();
@@ -351,7 +481,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     } else if io::stdout().is_terminal() && io::stdin().is_terminal() {
         interactive(&volume)?;
     } else {
-        return Err("Interactive terminal required; use --capture for ANSI output".into());
+        return Err(
+            "Interactive terminal required; use --export PATH for GIF or --capture for ANSI output"
+                .into(),
+        );
     }
     Ok(())
 }
@@ -404,5 +537,20 @@ mod tests {
             view.key(KeyCode::Char('c'));
             assert_ne!(first, render(&volume, &view, 80, 44));
         }
+    }
+
+    #[test]
+    fn sagittal_cut_clips_highlights() {
+        let mut volume = Volume::demo().unwrap();
+        volume.region = Some(region::Region::load("hippocampus").unwrap());
+        let mut view = View::default();
+        view.key(KeyCode::Char('c'));
+        let midline = render(&volume, &view, 152, 144);
+        let points = &mut volume.region.as_mut().unwrap().points;
+        points.retain(|point| i32::from(point.geometry[0]) <= CENTER[0]);
+        assert!(!points.is_empty());
+        assert_eq!(midline, render(&volume, &view, 152, 144));
+        volume.region.as_mut().unwrap().points.clear();
+        assert_ne!(midline, render(&volume, &view, 152, 144));
     }
 }

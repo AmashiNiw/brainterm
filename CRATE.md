@@ -3,6 +3,20 @@
 Explore a 3D MRI in a truecolor terminal. Run `brainterm` for the bundled
 ICBM 152 atlas or `brainterm scan.nii.gz` for a local volume.
 
+To save a rotating GIF from a shell or batch job:
+
+```sh
+brainterm --export brain.gif
+brainterm --region hippocampus --export hippocampus.gif
+brainterm scan.nii.gz --threshold 100 --export scan.gif
+```
+
+Export uses the Rust renderer and refuses to overwrite an existing file.
+Use `brainterm --list-regions` for the bundled names. For your own registered
+labels, run `brainterm scan.nii.gz --atlas mask.nii.gz --labels labels.tsv`.
+See the [atlas setup guide](https://github.com/AmashiNiw/brainterm#optional-atlases)
+for AAL, Schaefer, Yeo and Power.
+
 Press **c** to cut through the brain, **[** or **]** to move the slice,
 and the arrow keys to rotate it. Press **c** again for the next plane.
 Space toggles rotation, **+** and **-** zoom, **r** resets, **q** quits.
@@ -16,5 +30,7 @@ The demo uses the [ICBM 152 nonlinear symmetric 2009a atlas](https://www.bic.mni
 Copyright (C) 1993–2004 Louis Collins, McConnell Brain Imaging Centre,
 Montreal Neurological Institute, McGill University.
 
+Bundled labels are adapted from the [Mindboggle DKT31 atlas](https://doi.org/10.3389/fnins.2012.00171)
+by Klein and Tourville via TemplateFlow ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 The code is MIT licensed. The atlas data retain their original terms.
 See [data attribution](https://github.com/AmashiNiw/brainterm/blob/main/DATA.md).

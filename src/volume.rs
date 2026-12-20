@@ -5,16 +5,17 @@ use std::{error::Error, io::Read, path::Path};
 
 pub const SIZE: [usize; 3] = [197, 233, 189];
 pub const CENTER: [i32; 3] = [98, 118, 80];
-const COUNT: usize = 197 * 233 * 189;
+pub const COUNT: usize = 197 * 233 * 189;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub struct Volume {
+    pub region: Option<crate::region::Region>,
     pub surface: Vec<u8>,
     data: Vec<u8>,
-    pub label: &'static str,
+    pub label: String,
 }
 
-fn index(x: usize, y: usize, z: usize) -> usize {
+pub fn index(x: usize, y: usize, z: usize) -> usize {
     (x * SIZE[1] + y) * SIZE[2] + z
 }
 
@@ -26,13 +27,14 @@ impl Volume {
             return Err("Invalid atlas size".into());
         }
         Ok(Self {
+            region: None,
             surface: include_bytes!("../brain.bin").to_vec(),
             data,
-            label: "ICBM 152",
+            label: "ICBM 152".into(),
         })
     }
 
-    pub fn load(path: &Path, threshold: u8) -> Result<Self> {
+    fn header(path: &Path) -> Result<NiftiHeader> {
         let header = NiftiHeader::from_file(path)?;
         if header.dim[0] != 3 || header.dim[1..4].iter().any(|&size| size < 2) {
             return Err(
@@ -69,6 +71,28 @@ impl Volume {
         {
             return Err("Invalid qform".into());
         }
+        if !header.affine::<f32>().iter().all(|v| v.is_finite()) {
+            return Err("Invalid spatial transform".into());
+        }
+        Ok(header)
+    }
+
+    pub fn labels(path: &Path, scan: &Path) -> Result<Vec<u16>> {
+        let header = Self::header(path)?;
+        let reference = Self::header(scan)?;
+        if header.dim[1..4] != reference.dim[1..4]
+            || (header.affine::<f64>() - reference.affine::<f64>()).amax() > 1e-4
+            || header.xyzt_units & 7 != reference.xyzt_units & 7
+        {
+            return Err(
+                "Atlas and scan must have matching dimensions, units and affines; register first"
+                    .into(),
+            );
+        }
+        Self::sample(path, &reference, true)
+    }
+
+    fn sample(path: &Path, header: &NiftiHeader, labels: bool) -> Result<Vec<u16>> {
         let transform = header.affine::<f32>().fixed_view::<3, 3>(0, 0).into_owned();
         if !transform.iter().all(|value| value.is_finite()) {
             return Err("Invalid spatial transform".into());
@@ -80,6 +104,13 @@ impl Volume {
             .read_file(path)?
             .into_volume()
             .into_ndarray::<f32>()?;
+        if labels
+            && image
+                .iter()
+                .any(|v| !v.is_finite() || *v < 0. || *v > 65535. || v.fract() != 0.)
+        {
+            return Err("Expected integer atlas IDs between 0 and 65535".into());
+        }
         let peak = image
             .iter()
             .filter(|value| value.is_finite())
@@ -107,12 +138,24 @@ impl Volume {
                     if (0..3).all(|axis| (0..shape[axis] as isize).contains(&voxel[axis])) {
                         let value = image[[voxel.x as usize, voxel.y as usize, voxel.z as usize]];
                         if value.is_finite() {
-                            data[index(x, y, z)] = (255. * (value / peak)) as u8;
+                            data[index(x, y, z)] = if labels {
+                                value as u16
+                            } else {
+                                (255. * (value / peak)) as u16
+                            };
                         }
                     }
                 }
             }
         }
+        Ok(data)
+    }
+
+    pub fn load(path: &Path, threshold: u8) -> Result<Self> {
+        let data: Vec<u8> = Self::sample(path, &Self::header(path)?, false)?
+            .into_iter()
+            .map(|v| v as u8)
+            .collect();
         let mut surface = Vec::new();
         let strides = [SIZE[1] * SIZE[2], SIZE[2], 1];
         for x in 21..=175 {
@@ -142,9 +185,10 @@ impl Volume {
             return Err("No visible surface; lower --threshold".into());
         }
         Ok(Self {
+            region: None,
             surface,
             data,
-            label: "NIfTI",
+            label: "NIfTI".into(),
         })
     }
 
@@ -258,5 +302,24 @@ mod tests {
             .to_string()
             .contains("positive"));
         assert!(read(&bytes[..100], true).is_err());
+    }
+
+    #[test]
+    fn custom_atlas_preserves_ids_and_rejects_shift() {
+        let base = std::env::temp_dir().join(format!("brainterm-grid-{}", std::process::id()));
+        std::fs::create_dir(&base).unwrap();
+        let scan = base.join("scan.nii");
+        let mask = base.join("mask.nii");
+        std::fs::write(&scan, fixture()).unwrap();
+        let mut bytes = fixture();
+        std::fs::write(&mask, &bytes).unwrap();
+        let grid = Volume::labels(&mask, &scan).unwrap();
+        assert_eq!(grid[index(174, 118, 80)], 200);
+        bytes[292..296].copy_from_slice(&2f32.to_le_bytes());
+        std::fs::write(&mask, &bytes).unwrap();
+        assert!(Volume::labels(&mask, &scan).is_err());
+        std::fs::remove_file(scan).unwrap();
+        std::fs::remove_file(mask).unwrap();
+        std::fs::remove_dir(base).unwrap();
     }
 }

@@ -8,6 +8,16 @@ Each character is two pixels. The foreground and background of `▀` carry the
 top and bottom colors. All rendering runs on the CPU, so you can open a
 scan over SSH without forwarding a desktop.
 
+| Hippocampus | Schaefer · 400 parcels |
+| :---: | :---: |
+| ![Both hippocampi highlighted through the cortex](docs/atlas/hippocampus.gif) | ![Schaefer parcels colored by network](docs/atlas/schaefer400.gif) |
+| `brainterm --region hippocampus` | `brainterm --atlas schaefer400` |
+| **Power · 264 nodes** | **Yeo · 7 networks** |
+| ![Power coordinates shown as 3 mm spheres](docs/atlas/power264.gif) | ![Yeo cortical networks](docs/atlas/yeo7.gif) |
+| `brainterm --atlas power264 --radius 3` | `brainterm --atlas yeo7` |
+
+The hippocampus comes bundled. [Set up the other atlases](#optional-atlases) once to use them offline.
+
 ## Try it
 
 With a current stable Rust toolchain:

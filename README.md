@@ -32,9 +32,23 @@ To install from a source checkout instead, use `cargo install --path . --locked`
 Press **c** to stop at the midline. Tap **]** a few times to move the slice,
 then **←** to see where it meets the folded surface. Press **r** to start over.
 
-The demo is built into the binary. Use a truecolor terminal and a monospace
-font. If the image looks coarse, reduce the font size to fit more cells.
+The demo is built into the binary. Use a monospace font. If the image looks coarse, reduce the font size to fit more cells.
 The viewer uses up to 192 columns and 98 rows.
+
+### Terminal colors
+
+BrainTerm uses 256 colors in Apple Terminal and full RGB in terminals
+that advertise truecolor. If a remote session hides the terminal's
+capabilities, set `BRAINTERM_COLOR` to `256` or `truecolor` before opening
+the viewer.
+
+```sh
+BRAINTERM_COLOR=256 brainterm --region hippocampus
+BRAINTERM_COLOR=truecolor brainterm
+```
+
+The override affects terminal output only. Redirected `--capture` and
+`--tour` streams keep their RGB escape sequences for recording tools.
 
 ## Save a rotation
 

@@ -1,7 +1,12 @@
 # BrainTerm
 
-Explore a 3D MRI in a truecolor terminal. Run `brainterm` for the bundled
+Explore a 3D MRI in your terminal. Run `brainterm` for the bundled
 ICBM 152 atlas or `brainterm scan.nii.gz` for a local volume.
+
+BrainTerm uses 256 colors in Apple Terminal and full RGB in terminals
+that advertise truecolor. If a remote session hides the terminal's
+capabilities, set `BRAINTERM_COLOR` to `256` or `truecolor` before opening
+the viewer.
 
 To save a rotating GIF from a shell or batch job:
 

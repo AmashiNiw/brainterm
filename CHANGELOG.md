@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — 2026-12-21
+
+- Fix scrambled colors in Apple Terminal by switching to the 256-color palette.
+- Keep RGB output in truecolor terminals. Set `BRAINTERM_COLOR=256` or
+  `BRAINTERM_COLOR=truecolor` to override detection in remote sessions.
+
 ## 0.2.0 — 2026-12-21
 
 - Highlight seven named structures on the built-in MRI with `--region`.
